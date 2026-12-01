@@ -176,6 +176,9 @@ def upstream_path(base_path: str, path: str) -> str:
 def fetch_models(config: BridgeConfig, path: str, headers: dict[str, str]) -> dict:
     """上流のモデル一覧を取得する。中継が有効なときだけ呼ばれる。"""
 
+    # 中継と違い、モデル一覧はここで JSON として読み取り、ローカルの項目を追加する。
+    headers = {name: value for name, value in headers.items() if name.lower() != "accept-encoding"}
+    headers["Accept-Encoding"] = "identity"
     connection, response = open_upstream(config, models_request_path(path), "GET", headers, None)
     try:
         raw = response.read()

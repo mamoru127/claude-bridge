@@ -1,5 +1,6 @@
 import base64
 import errno
+import gzip
 import io
 import json
 import logging
@@ -1982,6 +1983,19 @@ class UpstreamRoutingTest(BridgeHTTPTestCase):
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
+            def do_GET(self) -> None:
+                encoding = self.headers["Accept-Encoding"]
+                received.append({"path": self.path, "encoding": encoding})
+                payload = b'{"models":[{"slug":"gpt-example"}]}'
+                self.send_response(200)
+                if encoding == "gzip":
+                    payload = gzip.compress(payload)
+                    self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
             def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers["Content-Length"]))
                 received.append({"path": self.path, "body": json.loads(body)})
@@ -2001,6 +2015,22 @@ class UpstreamRoutingTest(BridgeHTTPTestCase):
         self.addCleanup(server.shutdown)
         host, port = server.server_address[:2]
         return f"http://{host}:{port}/backend-api/codex", received
+
+    def test_model_list_requests_uncompressed_json_from_upstream(self):
+        upstream_url, received = self.start_upstream()
+        config = make_config(upstream_base_url=upstream_url, claude_models=("opus",))
+        base_url = self.start_server(config, FakeRunner())
+
+        status, payload = self.get_json(
+            base_url, "/v1/models?client_version=0.144.5", headers={"accept-encoding": "gzip"}
+        )
+
+        self.assertEqual(status, 200)
+        self.assertEqual(received, [
+            {"path": "/backend-api/codex/models?client_version=0.144.5", "encoding": "identity"},
+        ])
+        self.assertIn("gpt-example", [model["slug"] for model in payload["models"]])
+        self.assertIn("opus", [model["slug"] for model in payload["models"]])
 
     def test_gpt_model_is_relayed_upstream(self):
         upstream_url, received = self.start_upstream()

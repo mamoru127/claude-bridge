@@ -2000,7 +2000,7 @@ class AntigravityModelsTest(BridgeHTTPTestCase):
         )
         self.assertEqual(len(runner.processes), 1)
 
-    def test_legacy_carbon_requests_run_argon(self):
+    def test_legacy_argon_requests_run_carbon(self):
         config = build_config(
             ["--port", "0", "--upstream-base-url", "https://upstream.example"], env={}
         )
@@ -2008,22 +2008,22 @@ class AntigravityModelsTest(BridgeHTTPTestCase):
         base_url = self.start_server(config, runner)
 
         for effort in ("high", "medium"):
-            old_model = f"gemini-4-carbon-{effort}"
+            old_model = f"gemini-4-argon-{effort}"
             status, _ = self.post(base_url, {"model": old_model, "input": "やあ"})
             self.assertEqual(status, 200)
         self.assertEqual(
-            runner.models_set(), ["gemini-4-argon-high", "gemini-4-argon-medium"]
+            runner.models_set(), ["gemini-4-carbon-high", "gemini-4-carbon-medium"]
         )
 
     def test_family_and_explicit_tier_requests_select_the_expected_model(self):
         config = build_config([], env={})
         for name, effort, expected in (
             ("gemini-4-neon", "xhigh", "gemini-4-neon-xhigh"),
-            ("gemini-4-argon", "high", "gemini-4-argon-high"),
-            ("gemini-4-argon-medium", None, "gemini-4-argon-medium"),
+            ("gemini-4-carbon", "high", "gemini-4-carbon-high"),
+            ("gemini-4-carbon-medium", None, "gemini-4-carbon-medium"),
+            ("gemini-4-argon", None, "gemini-4-carbon-medium"),
             ("gemini-4-neon-high", None, "gemini-4-neon-high"),
             ("gemini-4-hydrogen-high", None, "gemini-4-hydrogen-high"),
-            ("gemini-3.8-flash-high", "low", "gemini-3.8-flash-low"),
         ):
             with self.subTest(model=name, effort=effort):
                 self.assertEqual(config.backend(name), ANTIGRAVITY_BACKEND)
@@ -2099,12 +2099,19 @@ class AntigravityConfigTest(unittest.TestCase):
         self.assertEqual(
             config.antigravity_models,
             (
-                "gemini-4-argon",
+                "gemini-4-carbon",
                 "gemini-4-neon",
                 "gemini-4-hydrogen",
-                "gemini-3.8-flash",
             ),
         )
+
+    def test_explicit_argon_and_flash_configuration_is_supported(self):
+        config = build_config(
+            ["--antigravity-models", "gemini-4-argon,gemini-3.8-flash"], env={}
+        )
+
+        self.assertEqual(config.cli_model("gemini-4-argon-high"), "gemini-4-argon-high")
+        self.assertEqual(config.cli_model("gemini-3.8-flash-high", "low"), "gemini-3.8-flash-low")
 
     def test_env_overrides(self):
         config = build_config(

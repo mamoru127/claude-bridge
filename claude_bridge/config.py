@@ -43,19 +43,19 @@ DEFAULT_CLAUDE_MODELS = ("opus", "fable", "haiku")
 DEFAULT_ANTIGRAVITY_PATH = "agy"
 # モデル系統ごとに公開し、推論レベルに応じて agy の正式名へ変換する。
 DEFAULT_ANTIGRAVITY_MODELS = (
-    "gemini-4-argon",
+    "gemini-4-carbon",
     "gemini-4-neon",
     "gemini-4-hydrogen",
-    "gemini-3.8-flash",
 )
 
 # 旧版の設定を使うクライアントが上流へ誤転送されないよう、以前の公開名も受け付ける。
 LEGACY_MODEL_ALIASES = {
     "claude-opus-5-5": "opus",
     "claude-fable-5-1": "fable",
-    "gemini-4-carbon-high": "gemini-4-argon-high",
-    "gemini-4-carbon-medium": "gemini-4-argon-medium",
-    "gemini-4-carbon-low": "gemini-4-argon-low",
+    "gemini-4-argon": "gemini-4-carbon",
+    "gemini-4-argon-high": "gemini-4-carbon-high",
+    "gemini-4-argon-medium": "gemini-4-carbon-medium",
+    "gemini-4-argon-low": "gemini-4-carbon-low",
 }
 
 # Codex の reasoning.effort に合わせてティアを切り替えられる Antigravity のモデル系統。
@@ -219,13 +219,13 @@ class BridgeConfig:
             return model
         if model in self.claude_models:
             return None
-        target = LEGACY_MODEL_ALIASES.get(model, model)
-        if target in self.antigravity_models:
-            return target
-        family, _, tier = target.rpartition("-")
-        levels = ANTIGRAVITY_EFFORT_FAMILIES.get(family, ())
-        if family in self.antigravity_models and tier in levels:
-            return target
+        for target in (model, LEGACY_MODEL_ALIASES.get(model, model)):
+            if target in self.antigravity_models:
+                return target
+            family, _, tier = target.rpartition("-")
+            levels = ANTIGRAVITY_EFFORT_FAMILIES.get(family, ())
+            if family in self.antigravity_models and tier in levels:
+                return target
         return None
 
     def backend(self, model: str) -> str:
